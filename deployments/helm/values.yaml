@@ -133,6 +133,10 @@ config:
   # Env var: GANGPLANK_CONFIG_CLUSTER_CA_PATH
   # clusterCAPath: "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
 
+  # The path to the identity provider CA to embed in the generated kubeconfig.
+  # Env var: GANGPLANK_CONFIG_IDP_CA_PATH
+  # idpCAPath: /cacerts/idp.crt
+
   # The path to a root CA to trust for self signed certificates at the Oauth2 URLs
   # Env var: GANGPLANK_CONFIG_TRUSTED_CA_PATH
   # trustedCAPath: /cacerts/rootca.crt
