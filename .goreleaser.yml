@@ -15,6 +15,10 @@ version: 2
 
 project_name: gangplank
 
+git:
+  ignore_tags:
+    - "helm-chart-v*"
+
 before:
   hooks:
     - go mod tidy

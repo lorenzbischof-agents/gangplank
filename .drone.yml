@@ -59,6 +59,7 @@ steps:
     image: quay.io/sighup/mise:v2025.4.4
     commands:
       - eval "$(mise activate bash --shims)"
+      - helm lint deployments/helm
       - mise run test
     environment:
       MISE_DATA_DIR: /mise-data
@@ -76,7 +77,8 @@ steps:
     image: quay.io/sighup/mise:v2025.4.4
     commands:
       - eval "$(mise activate bash --shims)"
-      - mise run build
+      # GoReleaser checks tags at HEAD before applying ignore_tags globs.
+      - GORELEASER_CURRENT_TAG=$(git describe --tags --match "v*" --abbrev=0 || true) mise run build
     environment:
       MISE_DATA_DIR: /mise-data
       CGO_ENABLED: 0
@@ -106,7 +108,7 @@ steps:
       - printf "%s" "$DOCKER_CONFIG_JSON" > /root/.docker/config.json
       - git reset --hard
       - git fetch --tags
-      - mise run release
+      - GORELEASER_CURRENT_TAG="$DRONE_TAG" mise run release
     environment:
       MISE_DATA_DIR: /mise-data
       CGO_ENABLED: 0
@@ -149,3 +151,46 @@ trigger:
   ref:
     exclude:
       - refs/tags/helm-chart-v**
+
+---
+kind: pipeline
+type: docker
+name: helm-chart
+node:
+  performance: low
+
+steps:
+  - name: publish
+    image: quay.io/sighup/mise:v2025.4.4
+    commands:
+      - mise install helm
+      - eval "$(mise activate bash --shims)"
+      - helm lint deployments/helm
+      - |
+        version=$(helm show chart deployments/helm | awk '/^version:/ {print $2}')
+        if [ "$DRONE_TAG" != "helm-chart-v$version" ]; then
+          echo "Expected tag helm-chart-v$version, got $DRONE_TAG" >&2
+          exit 1
+        fi
+      - helm package deployments/helm
+      - umask 077
+      - printenv DOCKER_CONFIG_JSON > /tmp/registry.json
+      - |
+        registry=oci://registry.sighup.io/fury/charts
+        if result=$(helm show chart "$registry/gangplank" --version "$version" --registry-config /tmp/registry.json 2>&1); then
+          echo "Chart $version already published"
+        else
+          case "$result" in
+            *": not found") helm push "gangplank-$version.tgz" "$registry" --registry-config /tmp/registry.json ;;
+            *) echo "$result" >&2; exit 1 ;;
+          esac
+        fi
+    environment:
+      DOCKER_CONFIG_JSON:
+        from_secret: DOCKERCONFIGJSON_FURY
+
+trigger:
+  event:
+    - tag
+  ref:
+    - refs/tags/helm-chart-v**
